@@ -1,0 +1,9 @@
+Package: com.mingzi.antiblackout
+Name: AntiBlackout
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: 屏蔽“外接显示器 / 屏幕捕获”检测，修复 iOS 17 越狱设备接 HDMI 后打开美团、MelonX 等 App 黑屏的问题。
+Maintainer: mingzi88066
+Author: mingzi88066
+Section: Tweaks
+Depends: mobilesubstrate

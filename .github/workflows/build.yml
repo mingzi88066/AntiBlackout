@@ -1,0 +1,61 @@
+name: Build AntiBlackout
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          brew install ldid xz make
+          echo "/opt/homebrew/opt/make/libexec/gnubin" >> $GITHUB_PATH
+
+      - name: Setup Theos
+        run: |
+          export THEOS="$HOME/theos"
+          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/bin"
+          cp "$(command -v ldid)" "$THEOS/bin/ldid"
+          chmod +x "$THEOS/bin/ldid"
+          mkdir -p "$THEOS/sdks"
+          curl -L -o /tmp/sdk.tar.xz https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz
+          tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+
+      - name: Build rootless deb
+        run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          cp packages/*.deb out/ 2>/dev/null || true
+          ls -lh out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AntiBlackout-rootless
+          path: out/*.deb
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: AntiBlackout v1.0.0 (rootless)
+          files: out/*.deb
+          body: |
+            Rootless deb（Dopamine / Sileo / Zebra 直接安装）。
+
+            适用：iOS 15.0 - 17.x ，rootless 越狱
+            作用：屏蔽外接显示器（HDMI / 拓展坞）与屏幕捕获检测，修复美团、MelonX 等 App 接 HDMI 后黑屏。
