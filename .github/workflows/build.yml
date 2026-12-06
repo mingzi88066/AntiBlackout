@@ -70,8 +70,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: AntiBlackout v1.0.0 (rootless)
+          tag_name: v1.0.1
+          name: AntiBlackout v1.0.1 (rootless)
           files: out/*.deb
           body: |
             Rootless deb（Dopamine / Sileo / Zebra 直接安装）。
