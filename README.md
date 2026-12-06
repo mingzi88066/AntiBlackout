@@ -33,6 +33,49 @@ AntiBlackout 在**所有 App 进程**内把这些信号统一压成“只有一�
 
 插件只读判断、不修改渲染管线，所以对系统本身没有副作用；某个 App 不生效时也不会影响其它 App。
 
+
+## MeloNX 双黑的源码级原因（2026-04 版本）
+
+MeloNX 用 `Common/AirPlay/Air.swift` 接管外接屏，流程是：
+
+1. 监听 `UIScreen.didConnectNotification`，收到后**无条件** `self.connected = true`；
+2. 调 `add(screen:)` → `findWindowScene(for:)`，在 `UIApplication.shared.connectedScenes`
+   里找 `windowScene.screen == 外接屏` 的场景；
+3. 找不到就只重试一次，仍失败则 `completion(nil)`，外接屏窗口从未显示。
+
+而它的 `Info.plist` 里 `UIApplicationSceneManifest` 只有：
+
+```xml
+<key>UIApplicationSupportsMultipleScenes</key>
+<false/>
+```
+
+**没有声明 `UIWindowSceneSessionRoleExternalDisplayNonInteractive`**，系统因此永远不会为它创建
+外接屏的 `UIWindowScene`，第 2 步必然失败。
+
+再看 `EmulationView.swift`：
+
+```swift
+MetalViewContainer(showView: isConnected ? airplay : true, ...)
+```
+
+主屏这一路 `airplay == false`，`connected` 一旦为 true，`showView` 就是 false，
+`MetalViewRepresentable.makeUIView` 返回一个没接 Ryujinx 的裸 `MetalView()`。
+
+结果：**主屏视图被隐藏 + 外接屏没有窗口 = 手机和大屏一起黑**。
+这是 App 自身的逻辑缺陷，与 iOS 17.0.2 的版本无关；换 17.1.1 也不会好，除非 App 改了
+Info.plist 或 Air 的失败处理。
+
+AirPlay / MiraScreen 不产生 `UIScreen`，不触发 `didConnect`，所以那条路正常。
+
+## 三种解法
+
+| 方案 | 效果 | 代价 |
+| --- | --- | --- |
+| 本插件（拦截通知，保持 connected=false） | 手机正常渲染，大屏镜像手机画面 | 不是 16:9 全屏，有信箱黑边 |
+| 给 IPA 的 Info.plist 补 external display role 并重签 | 有机会让 Air 真正拿到 scene，大屏全屏 | 需要 IPA、重签、参数要试 |
+| 等 App 作者修 Air 的失败处理 | 原生全屏 | 不可控 |
+
 ## 安装
 
 产物是 **rootless deb**（`iphoneos-arm64`），适用于 Dopamine / palera1n rootless / roothide 环境：
