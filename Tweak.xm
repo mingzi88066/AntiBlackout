@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <unistd.h>
 
 #define ABLOG(fmt, ...) NSLog(@"[AntiBlackout] " fmt, ##__VA_ARGS__)
 
@@ -20,7 +21,6 @@ static BOOL ABIsBlockedNotification(NSString *name) {
 static BOOL ABReturnNO(id self, SEL _cmd) { return NO; }
 static BOOL ABReturnYES(id self, SEL _cmd) { return YES; }
 
-/* Replace an existing instance method implementation, silently skip if absent. */
 static void ABForce(Class cls, NSString *selName, BOOL value) {
     if (!cls || selName.length == 0) return;
     SEL sel = NSSelectorFromString(selName);
@@ -39,7 +39,7 @@ static void ABForceOnClass(const char *clsName, NSArray<NSString *> *noSels, NSA
 
 %group ABUI
 
-/* 1. 让 App 以为整台设备只有一块屏幕（隐藏 HDMI / 外接显示器） */
+/* 让 App 以为整台设备只有一块屏幕（隐藏 HDMI / 外接显示器） */
 %hook UIScreen
 + (NSArray *)screens {
     UIScreen *main = [UIScreen mainScreen];
@@ -48,11 +48,13 @@ static void ABForceOnClass(const char *clsName, NSArray<NSString *> *noSels, NSA
 }
 %end
 
-/* 2. 拦掉“屏幕已连接 / 已被捕获”的通知，避免 App 进入黑屏保护模式 */
+/* 拦掉“屏幕已连接 / 已被捕获”的通知
+   MeloNX 的 Air.didConnect 只要收到这个通知就会把 connected 置 true，
+   随后主屏 Metal 视图被隐藏、外接屏又拿不到 scene，于是两边全黑。 */
 %hook NSNotificationCenter
 - (void)addObserver:(id)observer selector:(SEL)aSelector name:(NSNotificationName)aName object:(id)anObject {
     if (ABIsBlockedNotification(aName)) {
-        ABLOG(@"blocked observer for %@", aName);
+        ABLOG(@"blocked observer %@ -> %@", aName, NSStringFromClass([observer class]));
         return;
     }
     %orig;
@@ -69,26 +71,27 @@ static void ABForceOnClass(const char *clsName, NSArray<NSString *> *noSels, NSA
 %end
 
 %ctor {
+    NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
+
     Class screenCls = objc_getClass("UIScreen");
     if (screenCls) {
         %init(ABUI);
 
-        /* 公开属性 isCaptured + 私有镜像/外接判定，全部压成“没有外接屏、没被录屏” */
         ABForceOnClass("UIScreen",
                        @[ @"isCaptured", @"_isCaptured", @"isMirrored", @"_isMirrored",
                           @"isExternal", @"_isExternal", @"_isCarPlayScreen" ],
                        @[ @"_isMainScreen" ]);
 
-        /* ReplayKit：录屏状态永远为 NO */
         ABForceOnClass("RPScreenRecorder",
                        @[ @"isRecording", @"isRecordingScreen", @"isMicrophoneEnabled", @"_isRecording" ],
                        @[ @"isAvailable" ]);
 
-        /* FrontBoard 的显示身份：外接屏不被识别 */
         ABForceOnClass("FBSDisplayIdentity",
                        @[ @"isExternal", @"_isExternal", @"isRemote", @"isCarDisplay", @"isAirPlay" ],
                        @[ @"isMainDisplay", @"isMainRootDisplay", @"_isMainDisplay" ]);
 
-        ABLOG(@"loaded (pid %d)", getpid());
+        ABLOG(@"loaded pid=%d bundle=%@", getpid(), bundleID ?: @"-");
+    } else {
+        ABLOG(@"loaded pid=%d bundle=%@ (no UIKit, skipped)", getpid(), bundleID ?: @"-");
     }
 }
