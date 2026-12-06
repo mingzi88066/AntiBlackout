@@ -43,6 +43,34 @@ AntiBlackout 在**所有 App 进程**内把这些信号统一压成“只有一�
 
 卸载：Sileo 里移除 AntiBlackout 即可。
 
+## 只对指定 App 生效（可选）
+
+默认 `Filter = Mode: Any`，注入所有进程，兼容性最好。如果只想让它作用于美团 / MelonX，改
+`AntiBlackout.plist`：
+
+```xml
+{
+    Filter = {
+        Bundles = (
+            com.meituan.imeituan,
+            com.melonx.app
+        );
+    };
+}
+```
+
+> Bundle ID 用 Filza 在 `/var/containers/Bundle/Application/.../xxx.app/Info.plist` 里查。
+
+## 验证是否生效
+
+装好并 respring 后，用 Mac 的 **Console.app**（或手机上 `idevicesyslog`）过滤关键字
+`AntiBlackout`，再打开美团：
+
+- 看到 `[AntiBlackout] loaded (pid xxxx)` → 注入成功；
+- 看到 `[AntiBlackout] blocked observer for UIScreenDidConnectNotification` → 正在拦截；
+- 什么都没有 → 插件没加载（检查越狱环境是否 rootless、dylib 是否在
+  `/var/jb/Library/MobileSubstrate/DynamicLibraries/`）。
+
 ## 编译
 
 本地（macOS + Theos）：
