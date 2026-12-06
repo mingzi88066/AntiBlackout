@@ -10,35 +10,54 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install toolchain
+      - name: Install build deps
         run: |
-          brew install ldid xz make
-          echo "/opt/homebrew/opt/make/libexec/gnubin" >> $GITHUB_PATH
+          sudo apt-get update
+          sudo apt-get install -y make git curl xz-utils perl unzip clang lld
 
       - name: Setup Theos
         run: |
+          set -e
           export THEOS="$HOME/theos"
           git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/bin"
-          cp "$(command -v ldid)" "$THEOS/bin/ldid"
-          chmod +x "$THEOS/bin/ldid"
+
+          # iOS SDK
           mkdir -p "$THEOS/sdks"
-          curl -L -o /tmp/sdk.tar.xz https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz
+          curl -fsSL -o /tmp/sdk.tar.xz https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz
           tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+
+          # ldid
+          curl -fsSL -o "$THEOS/bin/ldid" https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
+          chmod +x "$THEOS/bin/ldid"
+
+          # 用系统 LLVM 工具链补齐 theos 在 Linux 上期望的路径
+          LLVM="$(dirname "$(readlink -f "$(command -v clang)")")"
+          TC="$THEOS/toolchain/linux/iphone/bin"
+          mkdir -p "$TC"
+          for t in clang clang++ llvm-ar llvm-ranlib llvm-strip llvm-nm llvm-objcopy llvm-lipo ld64.lld; do
+            ln -sf "$LLVM/$t" "$TC/$t"
+          done
+          ln -sf "$LLVM/ld64.lld" "$TC/ld"
+          ln -sf "$LLVM/llvm-ar" "$TC/ar"
+          ln -sf "$LLVM/llvm-ranlib" "$TC/ranlib"
+          ln -sf "$LLVM/llvm-strip" "$TC/strip"
+          ln -sf "$LLVM/llvm-nm" "$TC/nm"
+
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
 
       - name: Build rootless deb
-        run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+        run: |
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64
 
       - name: Collect outputs
         run: |
           mkdir -p out
-          cp packages/*.deb out/ 2>/dev/null || true
+          cp packages/*.deb out/
           ls -lh out
 
       - name: Upload artifact
@@ -57,5 +76,5 @@ jobs:
           body: |
             Rootless deb（Dopamine / Sileo / Zebra 直接安装）。
 
-            适用：iOS 15.0 - 17.x ，rootless 越狱
+            适用：iOS 15.0 - 17.x，rootless 越狱
             作用：屏蔽外接显示器（HDMI / 拓展坞）与屏幕捕获检测，修复美团、MelonX 等 App 接 HDMI 后黑屏。

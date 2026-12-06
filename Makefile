@@ -11,4 +11,10 @@ AntiBlackout_CFLAGS = -fobjc-arc -Wno-everything
 AntiBlackout_FRAMEWORKS = UIKit Foundation
 AntiBlackout_LIBRARIES = substrate
 
+# Linux 主机（GitHub Actions ubuntu runner）需要额外适配
+ifeq ($(shell uname -s),Linux)
+AntiBlackout_CFLAGS += -fno-modules -nostdinc++
+AntiBlackout_LDFLAGS += -fuse-ld=lld
+endif
+
 include $(THEOS_MAKE_PATH)/tweak.mk
