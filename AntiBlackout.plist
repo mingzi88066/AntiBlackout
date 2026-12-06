@@ -1,1 +1,1 @@
-{ Filter = { Mode = Any; }; }
+{ Filter = { Mode = Any; Bundles = (com.stossy11.MeloNX, com.meituan.imeituan, com.sankuai.meituan); }; }
