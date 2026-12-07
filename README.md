@@ -76,6 +76,25 @@ AirPlay / MiraScreen 不产生 `UIScreen`，不触发 `didConnect`，所以那�
 | 给 IPA 的 Info.plist 补 external display role 并重签 | 有机会让 Air 真正拿到 scene，大屏全屏 | 需要 IPA、重签、参数要试 |
 | 等 App 作者修 Air 的失败处理 | 原生全屏 | 不可控 |
 
+## 结论更新（2026-12-07，重要）
+
+拉了官方源码逐版本比对后，**真正的问题是 MeloNX 版本，不是 iOS 17.0.2**：
+
+- **MeloNX 2.5 及更早**：`Info.plist` 只有 `UIApplicationSupportsMultipleScenes = false`，
+  `Air.swift` 监听 `UIScreen.didConnectNotification`，一旦有外接屏就把 `connected` 置 true，
+  但因为没有外接屏 scene，`findWindowScene` 必然失败 → 主屏视图被隐藏 + 外接屏无窗口 = 双黑。
+- **MeloNX 2.6**：`Air.swift` 改为监听 `UIScene.didActivateNotification`，Info.plist 里
+  `UIApplicationSupportsMultipleScenes` 改成 `true`。
+- **MeloNX 2.7**：Info.plist 加了完整的 `UISceneConfigurations`，包含
+  `UIWindowSceneSessionRoleExternalDisplay` 和 `...ExternalDisplayNonInteractive`，
+  并指定 `ExternalDisplaySceneDelegate`。外接屏终于有了自己的 scene。
+
+**所以最直接的解决是升级 MeloNX 到 2.6/2.7**（最低 iOS 15，兼容你的 17.0.2）。
+官方 IPA 在 https://git.ryujinx.app/projects/MeloNX/releases 。
+
+本插件作为兜底：适合暂时不想升级、或升级后美团那类 App 仍因外接屏检测黑屏的情况。
+它能让旧版 MeloNX 不进入"双黑"逻辑（退化为镜像），但不能带来 16:9 全屏专属画面。
+
 ## 安装
 
 产物是 **rootless deb**（`iphoneos-arm64`），适用于 Dopamine / palera1n rootless / roothide 环境：
